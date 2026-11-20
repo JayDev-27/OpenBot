@@ -1,6 +1,6 @@
 ## OpenBot 0.3.0: bots that drive a real browser, text you back, and run on Windows
 
-**Download:** [macOS (Apple silicon) .dmg](https://github.com/satiricalguru/OpenBot/releases/latest/download/OpenBot-mac-arm64.dmg) · [Windows (x64) installer](https://github.com/satiricalguru/OpenBot/releases/latest/download/OpenBot-windows-x64-setup.exe) · [Linux AppImage](https://github.com/satiricalguru/OpenBot/releases/latest/download/OpenBot-linux-x86_64.AppImage)
+**Download:** [macOS (Apple silicon) .dmg](https://github.com/JayDev-27/OpenBot/releases/latest/download/OpenBot-mac-arm64.dmg) · [Windows (x64) installer](https://github.com/JayDev-27/OpenBot/releases/latest/download/OpenBot-windows-x64-setup.exe) · [Linux AppImage](https://github.com/JayDev-27/OpenBot/releases/latest/download/OpenBot-linux-x86_64.AppImage)
 
 ### New
 - **Real browser control with a live screen.** Bots can open, read, click and type in their own Chrome/Edge profile (Playwright). Watch it live in the Computer panel. Clicking and typing default to **Ask**, and password fields are always refused.

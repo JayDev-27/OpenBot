@@ -2,7 +2,7 @@
 // stacked screenshot deck, interactive crew, OS detection and live release info.
 import { botSVG, randomLook, LOOK_OPTIONS, PALETTE } from './bot.js';
 
-const REPO = 'satiricalguru/OpenBot';
+const REPO = 'JayDev-27/OpenBot';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
