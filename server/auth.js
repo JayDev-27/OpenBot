@@ -87,9 +87,9 @@ const OPEN = [/^\/login(\.html)?$/, /^\/api\/auth\//, /^\/img\//, /^\/manifest\.
 export function authMiddleware(req, res, next) {
   if (!authEnabled()) { req.user = null; return next(); }
   const p = req.path;
-  if (OPEN.some((re) => re.test(p))) return next();
   const user = currentUser(req);
-  if (user) { req.user = user; return next(); }
+  req.user = user;
+  if (user || OPEN.some((re) => re.test(p))) return next();
   for (const re of SHAREABLE) {
     const m = p.match(re);
     if (m && (req.method === 'GET' || p.endsWith('/view'))) {
@@ -118,6 +118,8 @@ export function mountAuth(app) {
   // First account becomes the admin. Only possible while there are no users.
   app.post('/api/auth/setup', (req, res) => {
     if (userCount() > 0) return res.status(409).json({ error: 'Already set up. Sign in instead.' });
+    const ip = String(req.ip || req.socket.remoteAddress || '');
+    if (exposed && !/^(::1|127\.|::ffff:127\.)/.test(ip)) return res.status(403).json({ error: 'Create the first admin from the computer running OpenBot (http://localhost).' });
     const { username, password, name } = req.body || {};
     if (!validName(username)) return res.status(400).json({ error: 'Username: 2-40 letters, numbers, . _ @ or -' });
     if (!validPass(password)) return res.status(400).json({ error: 'Password must be at least 8 characters' });

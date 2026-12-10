@@ -1,0 +1,149 @@
+{
+  "name": "openbot",
+  "version": "0.3.0",
+  "description": "OpenBot: free, open-source AI teammates with their own computers, plus a searchable AI video library. A desktop app alternative to Grok Bot, OpenAI dots and muse.ai.",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
+    "app": "electron .",
+    "dist": "electron-builder --dir",
+    "check": "node scripts/check.mjs",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win",
+    "dist:linux": "electron-builder --linux",
+    "release": "electron-builder --publish always",
+    "record:site": "node scripts/record-site.mjs",
+    "capture": "node scripts/capture-app.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.0",
+    "express": "^5.2.1",
+    "multer": "^2.4.0",
+    "node-cron": "^4.6.0",
+    "playwright-core": "^1.65.1"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "electron": "^44.5.1",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "org.openbot.app",
+    "productName": "OpenBot",
+    "copyright": "MIT \u00b7 OpenBot contributors",
+    "artifactName": "OpenBot-${os}-${arch}.${ext}",
+    "files": [
+      "electron/**",
+      "server/**",
+      "public/**",
+      "package.json"
+    ],
+    "asar": false,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "JayDev-27",
+        "repo": "OpenBot",
+        "releaseType": "release"
+      }
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "public/img/icon-1024.png",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "notarize": false
+    },
+    "dmg": {
+      "title": "OpenBot ${version}",
+      "artifactName": "OpenBot-mac-${arch}.dmg"
+    },
+    "win": {
+      "icon": "public/img/icon-1024.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "OpenBot",
+      "artifactName": "OpenBot-windows-${arch}-setup.${ext}"
+    },
+    "linux": {
+      "icon": "public/img/icon-1024.png",
+      "category": "Office",
+      "maintainer": "OpenBot contributors",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
+  },
+  "author": "OpenBot contributors",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JayDev-27/OpenBot.git"
+  },
+  "homepage": "https://jaydev-27.github.io/OpenBot/",
+  "keywords": [
+    "ai-agents",
+    "desktop-app",
+    "electron",
+    "ollama",
+    "local-llm",
+    "video-search",
+    "whisper",
+    "clip",
+    "self-hosted",
+    "grok-bot-alternative",
+    "muse-ai-alternative"
+  ],
+  "allowScripts": {
+    "electron-winstaller@5.4.0": true,
+    "onnxruntime-node@1.30.0": true,
+    "protobufjs@7.6.6": true
+  }
+}

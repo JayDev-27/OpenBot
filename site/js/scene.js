@@ -47,7 +47,7 @@ function init() {
   const ink = new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.35, transparent: true });
   const dark = new THREE.MeshStandardMaterial({ color: 0x1b1b1f, roughness: 0.5, metalness: 0.3, transparent: true });
   const violet = new THREE.MeshStandardMaterial({ color: 0x8b6cff, emissive: 0x8b6cff, emissiveIntensity: 1.6, roughness: 0.3 });
-  const solids = [white, ink, dark];
+  const solids = [white, dark];
   const lines = [];
   const lineMat = () => new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
   const track_ = (l) => (lines.push(l), l);
@@ -204,10 +204,32 @@ function init() {
     return el;
   });
 
+  // which line-art belongs to which numbered part (for the violet highlight)
+  const partLines = [[front], [core], [ring], [antenna], ears, [back]].map((groups) => {
+    const out = [];
+    groups.forEach((g) => g.traverse((o) => o.isLineSegments && out.push(o)));
+    return out;
+  });
+  const WHITE = new THREE.Color(0xffffff), VIOLET = new THREE.Color(0xa58cff);
+
   // ---------- state ----------
   const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
   const cur = { e: 0, x: 0, y: 0, rotY: 0, s: 1 };
-  let progress = 0, active = -2, visible = true, w = 1, h = 1;
+  let progress = 0, active = -2, visible = true, w = 1, h = 1, navBottom = 72, textBoxes = [];
+  // Boxes of the hero text lines in CSS px (ignores the intro slide-up transform on the title spans).
+  function measureTitle() {
+    textBoxes = [];
+    for (const l of document.querySelectorAll('.hero-title .line')) {
+      const r = l.getBoundingClientRect(), sp = l.firstElementChild;
+      textBoxes.push({ left: r.left + sp.offsetLeft, right: r.left + sp.offsetLeft + sp.offsetWidth, top: r.top, bottom: r.bottom });
+    }
+    const eb = document.querySelector('.hero .eyebrow');
+    if (eb) {
+      const r = eb.getBoundingClientRect();
+      const last = [...eb.children].filter((c) => c.offsetParent).pop();
+      textBoxes.push({ left: r.left, right: last ? last.getBoundingClientRect().right : r.right, top: r.top, bottom: r.bottom });
+    }
+  }
   let blinkAt = performance.now() + 2500;
   const v3 = new THREE.Vector3();
 
@@ -217,6 +239,8 @@ function init() {
 
   function resize() {
     w = stage.clientWidth || innerWidth; h = stage.clientHeight || innerHeight;
+    navBottom = document.getElementById('nav')?.getBoundingClientRect().bottom || 72;
+    measureTitle();
     renderer.setPixelRatio(Math.min(devicePixelRatio, w < 700 ? 1.5 : 1.75));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -229,7 +253,7 @@ function init() {
     progress = reduced ? 0.6 : clamp(-track.getBoundingClientRect().top / Math.max(1, total));
   }
 
-  const ANG = [0.55, 0.95, 0.35, 0.6, 1.3, 2.55]; // best viewing angle per part
+  const ANG = [0.8, 1.0, 0.95, 0.85, 1.2, 1.45]; // best viewing angle per part
   function target() {
     const mobile = w / h < 0.8;
     const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z;
@@ -238,13 +262,30 @@ function init() {
     const toAnat = smooth(0.1, 0.26, p);
     const steps = clamp((p - 0.26) / 0.68);
     const idx = p < 0.24 ? -1 : Math.min(5, Math.floor(steps * 6));
-    const heroX = mobile ? 0 : halfW * 0.42, heroY = mobile ? halfH * 0.38 : 0.12;
-    const anX = mobile ? 0 : -halfW * 0.16, anY = mobile ? halfH * 0.24 : 0;
+    // Keep the whole robot (antenna included) below the fixed header and inside the side margin.
+    const wpp = (2 * halfH) / h; // world units per CSS pixel at the head's depth
+    const ceiling = halfH - (navBottom + 36) * wpp;
+    const sAn = mobile ? 0.44 : 0.6;
+    const HERO_TOP = 1.62, HERO_BOTTOM = 1.08, HALF_W = 1.18; // head extents in head units (antenna, chin, ears)
+    const EXPLODED_TOP = 2.45;
+    // Pick the biggest head that fits under the header, inside the right margin, without covering any text line.
+    const maxS = mobile ? 0.74 : 0.86;
+    let sHero = 0.42, heroX = 0, heroY = 0;
+    for (let sc = maxS; sc >= 0.42; sc -= 0.02) {
+      const x = mobile ? 0 : Math.min(halfW * 0.52, halfW - HALF_W * sc - 40 * wpp);
+      const y = Math.min(mobile ? halfH * 0.56 : halfH * 0.3, ceiling - HERO_TOP * sc);
+      const px = { left: ((x - HALF_W * sc + halfW) / (2 * halfW)) * w, right: ((x + HALF_W * sc + halfW) / (2 * halfW)) * w, top: (halfH - (y + HERO_TOP * sc)) / wpp, bottom: (halfH - (y - HERO_BOTTOM * sc)) / wpp };
+      sHero = sc; heroX = x; heroY = y;
+      const hits = textBoxes.some((t) => t.right > px.left + 8 && t.left < px.right - 8 && t.bottom > px.top + 6 && t.top < px.bottom - 6);
+      if (!hits) break;
+    }
+    const anX = mobile ? 0 : -halfW * 0.24;
+    const anY = Math.min(mobile ? halfH * 0.26 : 0.05, ceiling - EXPLODED_TOP * sAn);
     return {
       e: smooth(0.18, 0.5, p),
       x: lerp(heroX, anX, toAnat), y: lerp(heroY, anY, toAnat),
       rotY: idx < 0 ? lerp(-0.25, 0.55, toAnat) : ANG[idx],
-      s: mobile ? lerp(0.95, 0.78, toAnat) : lerp(1.05, 0.9, toAnat),
+      s: lerp(sHero, sAn, toAnat),
       idx, toAnat,
     };
   }
@@ -255,6 +296,101 @@ function init() {
     anatItems.forEach((li, i) => li.classList.toggle('active', i === idx));
     markers.forEach((m, i) => m.classList.toggle('active', i === idx));
     if (idx >= 0) anatIdx.textContent = `0${idx + 1}`;
+  }
+
+  // ---------- tap reactions: poke Nova and it reacts ----------
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const REACTIONS = [
+    { type: 'hop', say: 'Hi! 👋', dur: 1.0 },
+    { type: 'spin', say: 'Wheee!', dur: 1.15 },
+    { type: 'surprised', say: 'Whoa!', dur: 1.0 },
+    { type: 'wink', say: 'Ready to work 😉', dur: 1.2 },
+    { type: 'dizzy', say: "Okay, okay, I'm on it!", dur: 1.6 },
+  ];
+  let reaction = null, reactionIdx = 0, poked = false;
+  const bubble = document.createElement('div');
+  bubble.className = 'say';
+  bubble.setAttribute('role', 'status');
+  stage.appendChild(bubble);
+  const pokeBtn = document.createElement('button');
+  pokeBtn.type = 'button';
+  pokeBtn.className = 'poke-btn';
+  pokeBtn.textContent = 'Poke Nova';
+  pokeBtn.addEventListener('click', () => react());
+  stage.appendChild(pokeBtn);
+
+  // sparkle burst from the antenna (head-local space, so it travels with the head)
+  const SPARK = 40;
+  const sparkPos = new Float32Array(SPARK * 3), sparkVel = new Float32Array(SPARK * 3);
+  const sparkG = new THREE.BufferGeometry();
+  sparkG.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+  const sparks = new THREE.Points(sparkG, new THREE.PointsMaterial({ color: 0xcdbdff, size: 0.07, transparent: true, opacity: 0, depthWrite: false }));
+  sparks.frustumCulled = false;
+  head.add(sparks);
+  let sparkT = -1;
+  function burst(now) {
+    for (let i = 0; i < SPARK; i++) {
+      const th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI * 0.75, sp = 1.2 + Math.random() * 1.6;
+      sparkPos.set([0, 1.42, 0], i * 3);
+      sparkVel.set([Math.sin(ph) * Math.cos(th) * sp, Math.cos(ph) * sp, Math.sin(ph) * Math.sin(th) * sp], i * 3);
+    }
+    sparkT = now;
+  }
+
+  function hitHead(clientX, clientY) {
+    if (progress > 0.12) return false; // only in the hero, not the exploded view
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    return raycaster.intersectObject(head, true).some((i) => i.object.isMesh && i.object !== sparks);
+  }
+
+  function react() {
+    const now = performance.now();
+    poked = true;
+    reaction = { ...REACTIONS[reactionIdx++ % REACTIONS.length], t0: now };
+    bubble.textContent = reaction.say;
+    bubble.classList.remove('on');
+    void bubble.offsetWidth; // restart the pop animation
+    bubble.classList.add('on');
+    if (!reduced) burst(now);
+    navigator.vibrate?.(12);
+    kick();
+  }
+
+  const bump = (k) => Math.sin(Math.PI * Math.min(1, Math.max(0, k)));
+  const inOut = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+  function applyReaction(type, k, t, s) {
+    const b = bump(k);
+    if (type === 'hop') {
+      const air = bump((k - 0.12) / 0.7);
+      head.position.y += air * 0.6 * s;
+      const squash = k < 0.12 ? bump(k / 0.12) : k > 0.82 ? bump((k - 0.82) / 0.18) : 0;
+      head.scale.set(s * (1 + 0.14 * squash), s * (1 - 0.16 * squash + 0.06 * air), s * (1 + 0.14 * squash));
+      head.rotation.z = Math.sin(k * Math.PI * 2) * 0.12;
+      eL.g.scale.y = eR.g.scale.y = 1 - 0.7 * air; // happy squint
+    } else if (type === 'spin') {
+      head.rotation.y += Math.PI * 2 * inOut(k);
+      head.position.y += b * 0.3 * s;
+      eL.g.scale.y = eR.g.scale.y = 1 - 0.6 * b;
+    } else if (type === 'surprised') {
+      head.position.z -= b * 0.6;
+      head.rotation.x -= b * 0.3;
+      const pop = 1 + 0.65 * bump(k / 0.6);
+      eL.g.scale.set(pop, pop, 1); eR.g.scale.set(pop, pop, 1);
+      ears.forEach((g) => (g.position.x = g.userData.side * (0.985 + 0.22 * b)));
+      bulb.material.emissiveIntensity = 1.5 + 7 * b;
+    } else if (type === 'wink') {
+      head.rotation.z = 0.3 * b;
+      head.position.y += 0.12 * b * s;
+      eR.g.scale.y = k > 0.18 && k < 0.7 ? 0.1 : 1;
+      eyes.position.x += 0.04 * b;
+    } else if (type === 'dizzy') {
+      eyes.rotation.z = t * 14 * (1 - k);
+      head.rotation.z = Math.sin(k * Math.PI * 7) * 0.22 * (1 - k);
+      head.rotation.y += Math.sin(k * Math.PI * 5) * 0.35 * (1 - k);
+    }
   }
 
   function frame(now) {
@@ -272,20 +408,23 @@ function init() {
     head.position.set(cur.x, cur.y + (reduced ? 0 : Math.sin(t * 1.1) * 0.05 * look), 0);
     head.scale.setScalar(cur.s);
     head.rotation.y = cur.rotY + pointer.x * 0.45 * look + (reduced ? 0 : Math.sin(t * 0.4) * 0.04);
-    head.rotation.x = -pointer.y * 0.25 * look + 0.1 * e;
+    head.rotation.x = -pointer.y * 0.25 * look + 0.22 * e;
     eyes.position.x = pointer.x * 0.09 * look;
     eyes.position.y = pointer.y * 0.07 * look;
 
     if (!reduced && now > blinkAt + 150) blinkAt = now + 2200 + Math.random() * 3800;
     const blink = !reduced && now > blinkAt && now < blinkAt + 150;
-    eL.g.scale.y = eR.g.scale.y = blink ? 0.12 : 1;
+    eL.g.scale.set(1, blink ? 0.12 : 1, 1);
+    eR.g.scale.set(1, blink ? 0.12 : 1, 1);
+    eyes.rotation.z = 0;
+    head.rotation.z = 0;
 
     // explode
-    front.position.set(0, 0.12 * e, 1.35 * e);
-    back.position.set(0, -0.05 * e, -1.45 * e);
+    front.position.set(0, 0.1 * e, 2.0 * e);
+    back.position.set(0, -0.05 * e, -2.1 * e);
     antenna.position.y = 0.85 * e;
     ears.forEach((g) => g.position.set(g.userData.side * (0.985 + 0.95 * e), 0, 0));
-    core.scale.setScalar(0.85 + 0.3 * e);
+    core.scale.setScalar(0.85 + 0.7 * e);
     core.rotation.y = -0.15 * e;
     ring.scale.setScalar(Math.max(0.001, e) * 1.35);
     ring.visible = e > 0.01;
@@ -293,10 +432,32 @@ function init() {
     orbit.rotation.y = t * 0.6;
     bulb.material.emissiveIntensity = 1.2 + Math.sin(t * 3) * 0.6;
 
+    if (reaction) {
+      const rk = (now - reaction.t0) / 1000 / reaction.dur;
+      if (rk >= 1 || progress > 0.12) { reaction = null; bubble.classList.remove('on'); }
+      else if (!reduced) applyReaction(reaction.type, rk, t, cur.s);
+    }
+    if (sparkT >= 0) {
+      const dt = (now - sparkT) / 1000;
+      if (dt > 1) { sparkT = -1; sparks.material.opacity = 0; }
+      else {
+        const pa = sparkG.attributes.position;
+        for (let i = 0; i < SPARK; i++) {
+          pa.array[i * 3] = sparkVel[i * 3] * dt;
+          pa.array[i * 3 + 1] = 1.42 + sparkVel[i * 3 + 1] * dt - 2.2 * dt * dt;
+          pa.array[i * 3 + 2] = sparkVel[i * 3 + 2] * dt;
+        }
+        pa.needsUpdate = true;
+        sparks.material.opacity = 1 - dt;
+      }
+    }
+
     // solid → technical line-art crossfade
-    const solidO = 1 - 0.86 * e;
+    const solidO = Math.max(0, 1 - e * 1.15);
     solids.forEach((m) => { m.opacity = solidO; m.depthWrite = solidO > 0.6; });
-    for (const l of lines) l.material.opacity = 0.06 + 0.84 * e;
+    white.visible = dark.visible = solidO > 0.04;
+    for (const l of lines) { l.material.opacity = 0.06 + 0.84 * e; l.material.color.copy(WHITE); }
+    if (active >= 0 && e > 0.5) for (const l of partLines[active]) { l.material.color.copy(VIOLET); l.material.opacity = 1; }
 
     floor.rotation.y = t * 0.05;
     floor.position.set(cur.x, cur.y - 1.5 * cur.s, 0);
@@ -323,6 +484,21 @@ function init() {
       m.style.opacity = showMarkers ? (i === active || reduced ? 1 : 0.5) : 0;
     });
 
+    if (bubble.classList.contains('on')) {
+      // beside the head at eye level: left by default, right if the left side is too tight
+      const bw = bubble.offsetWidth, bh = bubble.offsetHeight;
+      v3.set(-1.12, 0.62, 0); head.localToWorld(v3).project(camera);
+      let bx = (v3.x * 0.5 + 0.5) * w - bw, by = (-v3.y * 0.5 + 0.5) * h - bh;
+      let right = false;
+      if (bx < 12) {
+        v3.set(1.12, 0.62, 0); head.localToWorld(v3).project(camera);
+        bx = (v3.x * 0.5 + 0.5) * w; by = (-v3.y * 0.5 + 0.5) * h - bh; right = true;
+      }
+      bubble.classList.toggle('right', right);
+      bubble.style.transform = `translate(${Math.max(8, Math.min(w - bw - 8, bx))}px, ${Math.max(navBottom + 8, by)}px)`;
+    }
+    pokeBtn.hidden = progress > 0.12;
+
     renderer.render(scene, camera);
     needsRender = false;
   }
@@ -343,14 +519,33 @@ function init() {
       pointer.ty = -((ev.clientY / innerHeight) * 2 - 1);
     }, { passive: true });
   }
+  let hoverHit = false;
+  addEventListener('pointermove', (ev) => {
+    if (ev.pointerType !== 'mouse') return;
+    const hit = !ev.target.closest('a, button, input, summary') && hitHead(ev.clientX, ev.clientY);
+    if (hit !== hoverHit) { hoverHit = hit; stage.classList.toggle('can-poke', hit); }
+  }, { passive: true });
+  addEventListener('pointerdown', (ev) => {
+    if (ev.target.closest('a, button, input, summary, dialog')) return;
+    if (hitHead(ev.clientX, ev.clientY)) react();
+  });
+  // a gentle nudge if nobody has poked Nova yet
+  setTimeout(() => {
+    if (poked || progress > 0.05) return;
+    bubble.textContent = 'psst… tap me';
+    bubble.classList.add('on', 'hint');
+    kick();
+    setTimeout(() => { if (!reaction) bubble.classList.remove('on'); bubble.classList.remove('hint'); }, 3200);
+  }, 4500);
   document.addEventListener('visibilitychange', kick);
   new IntersectionObserver(([en]) => { visible = en.isIntersecting; kick(); }).observe(stage);
   canvas.addEventListener('webglcontextlost', (ev) => { ev.preventDefault(); document.documentElement.classList.add('no-webgl'); });
 
   resize();
   readScroll();
+  document.fonts?.ready.then(() => { measureTitle(); kick(); });
   Object.assign(cur, target()); // first frame starts settled
   if (reduced) setActive(-1);
   kick();
-  window.__openbotScene = { get progress() { return progress; }, get e() { return cur.e; } };
+  window.__openbotScene = { get progress() { return progress; }, get e() { return cur.e; }, settle(n = 120) { readScroll(); for (let i = 0; i < n; i++) frame(performance.now()); }, headPx() { head.getWorldPosition(v3).project(camera); return { x: (v3.x * 0.5 + 0.5) * w, y: (-v3.y * 0.5 + 0.5) * h }; } };
 }

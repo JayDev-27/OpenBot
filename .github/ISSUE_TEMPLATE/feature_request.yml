@@ -1,0 +1,9 @@
+name: Feature request
+description: Suggest an idea for OpenBot
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes: { label: What would you like OpenBot to do?, description: Describe the problem it solves for you. }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Anything else?, description: Alternatives you considered, examples from other tools, sketches. }
