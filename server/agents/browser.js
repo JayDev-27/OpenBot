@@ -5,9 +5,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { workspaceOf } from './tools.js';
+import { WORKSPACE_DIR } from '../db.js';
 import { emit, logActivity } from '../events.js';
 
+const workspaceOf = (id) => { const d = path.join(WORKSPACE_DIR, id); fs.mkdirSync(d, { recursive: true }); return d; };
 const sessions = new Map(); // agentId -> { context, page, timer }
 const IDLE_MS = 10 * 60 * 1000;
 
